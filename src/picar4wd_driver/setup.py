@@ -24,7 +24,6 @@ setup(
                 'with cmd_vel watchdog, command odometry, sonar, and '
                 'Wi-Fi RSSI / heat-map nodes.',
     license='MIT',
-    tests_require=['pytest'],
     entry_points={
         'console_scripts': [
             'motor_driver_node = picar4wd_driver.motor_driver_node:main',
