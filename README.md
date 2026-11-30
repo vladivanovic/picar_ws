@@ -100,7 +100,7 @@ cd ~/picar_ws && source install/setup.bash
 ./start_picar_jetson.sh real
 ```
 
-This starts SLAM Toolbox, the Wi-Fi heat-map overlay and RViz. Odometry runs on the Pi (in its bringup). No cmd_vel relay is needed: /cmd_vel is the same topic on both machines and DDS connects them directly. The relay in agenticros_bringup is only for namespaced sources such as AgenticROS.
+This starts SLAM Toolbox, the Wi-Fi heat-map overlay and RViz. Odometry runs on the Pi (in its bringup). No cmd_vel relay is needed: /cmd_vel is the same topic on both machines and DDS connects them directly.
 
 ### 3. Verify, in this order (first run, and after any change)
 
@@ -138,18 +138,6 @@ Stop by ending the publisher — the watchdog stops the car within 0.5 s.
 mkdir -p ~/picar_ws/maps
 ros2 run nav2_map_server map_saver_cli -f ~/picar_ws/maps/my_house
 ```
-
-## Simulation
-
-Gazebo simulation of the PiCar (no hardware needed), from the workspace root:
-
-```bash
-ros2 launch agenticros_sim sim_picar.launch.py use_rviz:=true
-```
-
-Drive it with the same `/cmd_vel` commands as above. Simulation uses its own
-clock (`use_sim_time`); don't mix sim and real nodes on the same ROS domain at
-the same time.
 
 ## Running the Pi on a Raspberry Pi 3B
 
@@ -259,9 +247,13 @@ until the scans re-match.
 |---|---|
 | `src/picar4wd_driver/` | Real-hardware drivers: motor driver, odometry, sonar, Wi-Fi RSSI nodes + real-robot bringup |
 | `src/picar_description/` | The PiCar URDF (single source of truth, used by real bringup and sim) |
-| `src/agenticros_sim/` | Gazebo worlds, models and sim launch for the PiCar (plus unrelated AMR/arm experiments) |
-| `src/agenticros_bringup/` | `cmd_vel` relay and assorted sim/RViz launch files |
-| `src/agenticros_*` | AgenticROS framework packages (discovery, agent bridge, follow-me) — not required for basic driving/SLAM |
+
+> History: this repo used to carry a borrowed AgenticROS stack
+> (`agenticros_*` packages: agent bridge, discovery, follow-me, Gazebo
+> sim). It was never part of the real-robot path and was removed on
+> 2026-11-30 at the owner's request; the Gazebo sim mode in
+> `start_picar_jetson.sh` went with it. `picar_description` (kept) has
+> its own self-contained sim launch if a sim is ever needed again.
 | `start_picar_pi.sh` / `start_picar_jetson.sh` | Per-machine startup for real-robot mode |
 | `udev/` | Device rules (lidar serial symlink) |
 

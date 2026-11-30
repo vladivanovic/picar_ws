@@ -30,8 +30,8 @@ jobs:
         run: |
           apt-get update
           rosdep update
-          # picar_description + driver + msgs only: the full workspace
-          # includes simulation deps that are heavy in CI.
-          rosdep install --from-paths src/picar4wd_driver src/picar_description src/agenticros_msgs --ignore-src -r -y || true
+          # picar_description + driver only -- the whole workspace is
+          # just these two packages now.
+          rosdep install --from-paths src/picar4wd_driver src/picar_description --ignore-src -r -y || true
           source /opt/ros/jazzy/setup.bash
-          colcon build --packages-select picar_description agenticros_msgs picar4wd_driver
+          colcon build --packages-select picar_description picar4wd_driver

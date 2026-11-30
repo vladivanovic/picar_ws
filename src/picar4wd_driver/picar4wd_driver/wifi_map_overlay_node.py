@@ -47,7 +47,7 @@ class WiFiMapOverlayNode(Node):
         super().__init__('wifi_map_overlay_node')
 
         self.declare_parameter('odom_topic', '/odom')
-        self.declare_parameter('frame_id', 'map')
+        self.declare_parameter('frame_id', 'odom')
         self.declare_parameter('min_distance', 0.25)   # m between samples
         self.declare_parameter('max_samples', 2000)
         odom_topic = self.get_parameter('odom_topic').value
