@@ -29,3 +29,6 @@ Thumbs.db
 # Saved maps (keep the folder, not the data)
 /maps/*
 !/maps/.gitkeep
+
+# Nested legacy clone of this same repo (has its own .git; kept on disk, not part of this repo)
+/picar_ws/
