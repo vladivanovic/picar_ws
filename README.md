@@ -37,6 +37,17 @@ AGX Orin only:
 
 - `slam_toolbox` (`ros-jazzy-slam-toolbox`)
 - `rviz2`
+- Nav2, for autonomous driving (**not installed by default** — fix:
+  `sudo apt install ros-jazzy-navigation2 ros-jazzy-nav2-bringup`)
+- Frontier exploration (**not installed by default** — fix: clone
+  `robo-friends/m-explore-ros2` into `src/` and rebuild; it is a
+  source build on Jazzy, not an apt package)
+- For the Molmo semantic layer: a dedicated Python venv (below).
+  Verified on this Orin (2026-12-07): JetPack 7.2.2 / L4T R39.2.2,
+  system torch 2.14.1+cu132, `image_transport` + `vision_msgs`
+  installed, 440 GB free disk. There is **no vLLM on this machine**
+  (an old venv was lost) — the semantic layer is designed around
+  plain transformers inference and does not need it.
 
 ## One-time setup
 
@@ -241,6 +252,47 @@ against a saved map, the map is frozen. Re-entering a room then cannot
 redraw anything — worst case the car is briefly unsure where it is
 until the scans re-match.
 
+## Semantic layer — Molmo 3 find-an-object (experimental, Orin-side)
+
+A vision-language layer on top of the geometric stack: lidar +
+slam_toolbox keep the honest geometry; **Molmo 3** (Ai2, open weights,
+`allenai/Molmo3-4B`) answers "what am I looking at" by pointing at an
+object named in plain language — no training, no class list. Zero-shot
+text prompting is the interface: send a description, get pixel points
+back, or an empty result when the model can't find it in the frame.
+
+Pipeline: the Pi streams `sensor_msgs/CompressedImage` (MJPEG — raw
+frames would swamp its 2.4 GHz Wi-Fi) → the grounding node on the Orin
+answers queries from `/molmo/query` (std_msgs/String) on
+`/molmo/detections` (vision_msgs/Detection2DArray, pointed pixel in
+`bbox.center`) → a mission node (not yet built) fuses the bearing with
+the **lidar** range (never Molmo's monocular depth guess, which is
+coarse), converts to a map-frame goal, and sends it via the Nav2
+`NavigateToPose` action.
+
+Mission semantics: an empty detection result means "not in this
+frame", **not** stop — exploration continues, re-querying as the car
+moves, until a find is confirmed. Confirmation is two-stage by
+design: spot from afar, drive closer, re-query before committing.
+
+```bash
+# One-time: creates ~/venvs/molmo (--system-site-packages, inherits
+# the JetPack torch) and installs requirements.txt. Never install
+# these into the SO-101 arm env (~/venvs/lerobot07).
+# First run also downloads the model (~10 GB) to the HF cache.
+scripts/run_molmo.sh --image frame.jpg --prompt "the red mug"   # spike: still image + latency
+scripts/run_molmo.sh                                            # ROS node mode
+./start_picar_jetson.sh --molmo                                 # node alongside SLAM/RViz
+```
+
+Prerequisites before any of this is useful, in order: the real-car
+bringup test passes, the RPi Camera is on a **fixed** mount (not the
+sweeping sonar servo — sonar stays as the last-metre stop sensor for
+the lidar's sub-20 cm blind spot, and a servo-mounted camera would
+need open-loop bearing math), and the Pi-side camera node is
+streaming reliably. The Pi's camera module model (v1/v2/v3) is still
+unverified — it decides the driver stack (libcamera vs legacy).
+
 ## Repository layout
 
 | Path | What |
@@ -266,6 +318,7 @@ until the scans re-match.
 | SLAM not building / TF errors | `view_frames` — if `odom → base_link` is missing, SLAM has no pose; check the odometry node is running on the Pi. |
 | Nodes can't see each other | Same `ROS_DOMAIN_ID` (42) exported on **both** machines, same subnet, `ping` each way. |
 | No Wi-Fi markers in RViz | Wi-Fi heat mapping is WIP — see the review notes; it is not part of standard bringup. |
+| colcon errors: packages found twice | A leftover nested `picar_ws/` clone on disk is being discovered as a second copy. Fix: `touch picar_ws/COLCON_IGNORE` (permanent, deletes nothing), or build with `--base-paths src`. |
 
 ## Work in progress
 

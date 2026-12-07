@@ -4,12 +4,25 @@
 # motor driver publishes it from measured wheel speeds, with the
 # odom -> base_link TF). The old Gazebo sim mode lived in the removed
 # AgenticROS packages and is gone with them.
-# Usage: ./start_picar_jetson.sh
+# Usage: ./start_picar_jetson.sh [--molmo]
+#   --molmo   also start the Molmo 3 grounding node (semantic layer;
+#             see README "Semantic layer"). Needs the camera stream
+#             running on the Pi and ~/venvs/molmo set up (the node
+#             script creates it on first run).
 #
 # Workspace path is derived from this script's location -- an earlier
 # version hardcoded an ~/.openclaw/workspace path that only existed on
 # one machine.
 set -e
+
+WITH_MOLMO=0
+for arg in "$@"; do
+    case "$arg" in
+        --molmo) WITH_MOLMO=1 ;;
+        real) ;;  # accepted for symmetry with start_picar_pi.sh; no-op
+        *) echo "Unknown argument: $arg (usage: $0 [--molmo])" >&2; exit 2 ;;
+    esac
+done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -49,6 +62,12 @@ echo "=== PiCar Orin startup (domain $ROS_DOMAIN_ID) ==="
     echo "[3/4] Wi-Fi heat-map overlay (positions from /odom)"
     ros2 run picar4wd_driver wifi_map_overlay_node &
     PIDS+=($!)
+
+    if [ "$WITH_MOLMO" = "1" ]; then
+        echo "[+] Molmo 3 grounding node (semantic layer, background)"
+        "$SCRIPT_DIR/scripts/run_molmo.sh" &
+        PIDS+=($!)
+    fi
 
     echo "[4/4] RViz (foreground; close it or Ctrl+C to stop everything)"
     RVIZ_CFG="$(ros2 pkg prefix picar4wd_driver)/share/picar4wd_driver/config/picar_view.rviz"

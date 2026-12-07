@@ -1,0 +1,17 @@
+# Python dependencies for the AGX Orin semantic layer (Molmo 3 grounding).
+# Install into the dedicated venv ONLY (see scripts/run_molmo.sh):
+#   python3 -m venv --system-site-packages ~/venvs/molmo
+#   ~/venvs/molmo/bin/pip install -r requirements.txt
+#
+# torch / torchvision are deliberately NOT listed: on Jetson they come
+# from the JetPack system install (2.14.1+cu132 here) and a pip torch
+# wheel would shadow it with a build that cannot use the GPU properly.
+# The venv inherits them via --system-site-packages.
+#
+# Do NOT install these into ~/venvs/lerobot07 (the SO-101 arm env) --
+# the pins will eventually fight LeRobot's.
+transformers>=5.5
+huggingface_hub>=0.26
+accelerate>=1.0
+pillow>=10.0
+numpy>=1.26
