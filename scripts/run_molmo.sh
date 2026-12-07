@@ -20,7 +20,7 @@ if [ ! -x "$VENV/bin/python" ]; then
     "$VENV/bin/pip" install -q -r "$SCRIPT_DIR/../requirements.txt"
 fi
 
-# Download the weights once (~10 GB bf16); later runs hit the HF cache.
+# Download the weights once (~19.5 GB); later runs hit the HF cache.
 "$VENV/bin/python" - "$MODEL_ID" <<'PY'
 import sys
 from huggingface_hub import snapshot_download

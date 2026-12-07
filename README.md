@@ -279,7 +279,7 @@ design: spot from afar, drive closer, re-query before committing.
 # One-time: creates ~/venvs/molmo (--system-site-packages, inherits
 # the JetPack torch) and installs requirements.txt. Never install
 # these into the SO-101 arm env (~/venvs/lerobot07).
-# First run also downloads the model (~10 GB) to the HF cache.
+# First run also downloads the model (~19.5 GB) to the HF cache.
 scripts/run_molmo.sh --image frame.jpg --prompt "the red mug"   # spike: still image + latency
 scripts/run_molmo.sh                                            # ROS node mode
 ./start_picar_jetson.sh --molmo                                 # node alongside SLAM/RViz
