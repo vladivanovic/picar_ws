@@ -11,7 +11,16 @@
 # Do NOT install these into ~/venvs/lerobot07 (the SO-101 arm env) --
 # the pins will eventually fight LeRobot's.
 transformers>=5.5
+# NOTE (verified on-rig 2026-12-21): transformers 5.26 loads Molmo3-4B
+# and points/refuses correctly, but model.generate() is broken for this
+# remote-code model in 5.26 (cache contract drops pixel_values), and
+# the HF-docs helpers (return_dict=, post_process_grounding) do not
+# exist in 5.26. Inference must use a manual greedy loop over
+# model.forward + the model's grounding_state. Upstream validated on
+# transformers 5.5.3. scipy>=1.14 is required: the apt scipy 1.8
+# crashes against numpy 2.x and blocks every model load.
 huggingface_hub>=0.26
 accelerate>=1.0
 pillow>=10.0
 numpy>=1.26
+scipy>=1.14
