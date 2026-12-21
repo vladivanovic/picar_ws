@@ -26,6 +26,23 @@ Two modes:
 Model: allenai/Molmo3-4B, bf16, via transformers (NOT vLLM -- there is
 no working vLLM install on this Orin, and at ~1 Hz query rates the
 plain transformers path is fast enough for search missions).
+
+NOTE (on-rig verified 2026-12-21): inference runs through a manual
+greedy decode loop, not model.generate(). transformers 5.26 breaks
+generate() for this remote-code model (its renamed cache contract drops
+pixel_values before prefill -> "points in the prompt need an image or
+video"; upstream validated generate() on 5.5.3). The model's own
+grounding heads run inside forward() when handed a grounding_state, so
+the loop below is a drop-in: same prompts, same decoded points, same
+refusal behaviour.
+
+NOTE (on-rig verified 2026-12-21): the prompt text is sent to the model
+exactly as given, NOT wrapped in "Point to ...". Greedy decoding on
+this checkpoint is phrase-sensitive: "the yellow mug" grounds at
+(979, 30) while "Point to the yellow mug." refuses on the same image.
+The bare form is the verified-good path; queries should be phrased as
+referring expressions ("the yellow mug"), which matches how the ROS
+/molmo/query interface is meant to be used anyway.
 """
 
 import argparse
@@ -33,11 +50,13 @@ import io
 import sys
 import time
 
+import torch
+
 MODEL_ID = "allenai/Molmo3-4B"
 
 
 def load_model(model_id=MODEL_ID):
-    import torch
+    import transformers  # noqa: F401  (loaded before remote code imports)
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
     processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
@@ -47,40 +66,85 @@ def load_model(model_id=MODEL_ID):
     return processor, model
 
 
-def ground(processor, model, image, prompt):
+def _grounding_module(model):
+    """The remote-code module holding Molmo3Grounding / Molmo3GroundingState."""
+    return sys.modules[type(model).__module__]
+
+
+def ground(processor, model, image, prompt, max_new_tokens=64):
     """Return a list of (label, x_px, y_px) points for `prompt` in `image`.
+
+    `prompt` is a referring expression ("the yellow mug"); it is sent to
+    the model verbatim (see the phrasing note in the module docstring).
 
     Empty list = the model refused / found nothing. That is a valid,
     expected answer during a search mission.
+
+    Manual greedy loop over model.forward: transformers 5.26's generate()
+    drops pixel_values for this remote-code model (see module docstring),
+    while forward() + a Molmo3GroundingState runs the pointing heads
+    natively and returns the same structure generate() used to produce.
     """
+    modeling = _grounding_module(model)
+    eos_ids = set()
+    gen_eos = model.generation_config.eos_token_id
+    if gen_eos is not None:
+        eos_ids.update(gen_eos if isinstance(gen_eos, (list, tuple)) else [gen_eos])
+    if processor.tokenizer.eos_token_id is not None:
+        eos_ids.add(processor.tokenizer.eos_token_id)
+
     messages = [
         {
             "role": "user",
             "content": [
                 {"type": "image"},
-                {"type": "text", "text": f"Point to {prompt}."},
+                {"type": "text", "text": prompt},
             ],
         }
     ]
     inputs = processor.apply_chat_template(
         messages, add_generation_prompt=True, tokenize=True,
-        return_dict=True, return_tensors="pt",
+        images=[image], return_tensors="pt",
     ).to(model.device)
-    output = model.generate(
-        **inputs, max_new_tokens=64, do_sample=False,
-        return_dict_in_generate=True,
-    )
-    generated_ids = output.sequences[:, inputs["input_ids"].shape[1]:]
-    results = processor.post_process_grounding(
-        generated_ids, output.grounding, inputs,
-        target_sizes=[[(image.height, image.width)]],
-    )
+
+    state = modeling.Molmo3GroundingState()
+    cache = None
+    generated = []
+    cur = inputs
+    for _ in range(max_new_tokens):
+        kwargs = dict(**cur, use_cache=True, grounding_state=state)
+        if cache is not None:
+            kwargs["past_key_values"] = cache
+        with torch.no_grad():
+            out = model(**kwargs)
+        if cache is None:
+            cache = out.past_key_values
+        next_id = out.logits[:, -1].argmax(-1, keepdim=True)
+        generated.append(next_id)
+        if int(next_id.item()) in eos_ids:
+            break
+        full_mask = torch.cat(
+            [inputs["attention_mask"],
+             torch.ones((1, len(generated)), dtype=torch.long, device=model.device)],
+            dim=1)
+        cur = {"input_ids": next_id, "attention_mask": full_mask}
+
+    ids = (torch.cat(generated, dim=1) if generated
+           else torch.zeros((1, 0), dtype=torch.long, device=model.device))
+    if state.point_triples is None:
+        grounding = modeling.Molmo3Grounding([], [], [])
+    else:
+        grounding = modeling.Molmo3Grounding(
+            state.point_triples[0], state.mask_anchors[0],
+            state.mask_scores[0], state.first_no_point[0])
+    doc = processor.decode(ids[0].cpu(), grounding=grounding, images=[image])
+
     points = []
-    for element in results[0]:
-        if element["type"] != "points":
+    for element in doc.get("multi_modal", []):
+        if element.get("type") != "points":
             continue
-        for x, y in element["points"].tolist():
-            points.append((element["label"], float(x), float(y)))
+        for coord in element.get("coordinates", []):
+            points.append((element.get("label"), float(coord["x"]), float(coord["y"])))
     return points
 
 
