@@ -317,12 +317,13 @@ unverified — it decides the driver stack (libcamera vs legacy).
 | `/scan` missing or intermittent | Power first: is the lidar on its own supply? Then `ls -l /dev/rplidar`, `lsusb`, and `ros2 topic hz /scan` while starting the motors — dropouts under motor load = power, not software. |
 | SLAM not building / TF errors | `view_frames` — if `odom → base_link` is missing, SLAM has no pose; check the odometry node is running on the Pi. |
 | Nodes can't see each other | Same `ROS_DOMAIN_ID` (42) exported on **both** machines, same subnet, `ping` each way. |
-| No Wi-Fi markers in RViz | Wi-Fi heat mapping is WIP — see the review notes; it is not part of standard bringup. |
+| No Wi-Fi markers in RViz | Check the overlay node is running (`start_picar_jetson.sh` starts it) and that `/wifi/heatmap_markers` is publishing; markers are stamped in the `odom` frame. |
 | colcon errors: packages found twice | A leftover nested `picar_ws/` clone on disk is being discovered as a second copy. Fix: `touch picar_ws/COLCON_IGNORE` (permanent, deletes nothing), or build with `--base-paths src`. |
 
 ## Work in progress
 
 - Wi-Fi RSSI heat-map overlay (nodes exist in `picar4wd_driver`; position
   stamping and RViz marker handling are being reworked)
-- Nav2 autonomous navigation (parameter file is a placeholder; teleop +
-  SLAM mapping work today)
+- Nav2 autonomous navigation (valid Jazzy parameter file in
+  `config/nav2_params.yaml`, but Nav2 itself is not installed on the
+  Orin yet and no launch file starts it; teleop + SLAM mapping work today)
